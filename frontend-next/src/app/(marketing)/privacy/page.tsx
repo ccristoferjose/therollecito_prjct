@@ -111,6 +111,25 @@ export default function PrivacyPage() {
             providers may process this information as part of delivering the website (see
             section 5). <Todo>confirm whether web-server or reverse-proxy access logs record IP addresses, and for how long they are kept</Todo>
           </p>
+          <p>
+            <strong>Usage information.</strong> We use Google Analytics to understand how the
+            website is used, so we can make ordering easier. It records which pages are
+            viewed, the steps taken while ordering (for example choosing a pickup time,
+            seeing the menu, or adding an item to the cart), which menu items are added, and
+            general device and browser information such as screen size, browser type and
+            approximate location derived from your IP address.
+          </p>
+          <p>
+            Google Analytics runs only on our ordering and information pages (the home
+            page, menu, cart, checkout, locations, your profile and our policy pages). It is
+            not loaded on the order tracking page, the order confirmation page or the staff
+            area, so the addresses of those pages, which contain order codes, are never
+            available to it. Moving between the two groups of pages reloads the page so they
+            are kept apart. In the page addresses we report, everything after the
+            &ldquo;?&rdquo; is removed except the selected location and campaign labels.
+            The events we send do not include your name, phone number, email address,
+            delivery address, order notes, order or tracking codes, or any payment details.
+          </p>
         </Section>
 
         <Section id="how-collected" title="2. How we collect it">
@@ -119,12 +138,17 @@ export default function PrivacyPage() {
             <li>From Google, when you choose to sign in with Google.</li>
             <li>From Stripe, which tells us whether your payment succeeded.</li>
             <li>From your browser, which stores some information on your device (see section 7).</li>
+            <li>
+              Automatically, through Google Analytics, as you use the website (see
+              &ldquo;Usage information&rdquo; in section 1).
+            </li>
           </ul>
         </Section>
 
         <Section id="why" title="3. Why we collect it">
           <ul className={list}>
             <li>To take, prepare and hand over your order at the pickup time you chose.</li>
+            <li>To understand how the website is used and where ordering can be made easier.</li>
             <li>
               To contact you about your order if needed. <Todo>confirm whether and how staff contact customers, e.g. by phone</Todo>
             </li>
@@ -173,12 +197,28 @@ export default function PrivacyPage() {
               Maps or Waze open those services only when you choose them.
             </li>
             <li>
+              <strong>Google Analytics</strong> (loaded through Google Tag Manager): measures
+              how the website is used, on the pages and with the limits described in
+              section 1. We do not use it for advertising.{' '}
+              <Todo>before publishing, confirm in the Google Analytics property that Google Signals and ads personalization are switched off, and in the Tag Manager container that no advertising tags are installed and that page views use the app&rsquo;s sanitized address; these settings live in Google&rsquo;s dashboards and cannot be checked from the website&rsquo;s code</Todo>{' '}
+              Google explains how it handles this information at{' '}
+              <a
+                href="https://policies.google.com/technologies/partner-sites"
+                className="font-semibold text-primary-dark underline"
+              >
+                policies.google.com/technologies/partner-sites
+              </a>
+              .
+            </li>
+            <li>
               <strong>Google Fonts</strong>: <Todo>the current site loads its font from Google&rsquo;s servers, which receive your IP address; the new site hosts the font itself. Keep or remove this line depending on which site is live when the policy is published</Todo>
             </li>
           </ul>
           <p>
-            We do not use advertising or analytics trackers on the website.{' '}
-            <Todo>confirm that no personal information is sold or shared for cross-context behavioral advertising</Todo>
+            We do not use advertising trackers on the website, and we do not use analytics
+            information to advertise to you. The only analytics service we use is Google
+            Analytics, described above.{' '}
+            <Todo>legal review: confirm that using Google Analytics with advertising features off is not a &ldquo;sale&rdquo; or &ldquo;sharing&rdquo; of personal information for cross-context behavioral advertising, and whether an opt-out must be offered</Todo>
           </p>
         </Section>
 
@@ -196,8 +236,8 @@ export default function PrivacyPage() {
 
         <Section id="storage" title="7. Cookies and similar technologies">
           <p>
-            Our website does not set advertising or analytics cookies. It stores the
-            following in your browser so ordering works:
+            Our website does not set advertising cookies. It stores the following in your
+            browser so ordering works:
           </p>
           <ul className={list}>
             <li>Your cart and chosen location, until you place the order or clear your browser data.</li>
@@ -214,7 +254,25 @@ export default function PrivacyPage() {
             Stripe sets its own cookies on the checkout page to prevent fraud, and the
             embedded Google map may set Google cookies. <Todo>legal review: whether a consent mechanism is required for the Google Maps embed in the jurisdictions you serve</Todo>
           </p>
-          <p>You can clear all of this at any time from your browser settings.</p>
+          <p>
+            Google Analytics sets cookies (named <code>_ga</code> and <code>_ga_</code>{' '}
+            followed by an identifier) that tell one browser apart from another, so visits
+            can be counted. They do not contain your name or contact details. Google sets
+            how long they last; its default is up to two years.{' '}
+            <Todo>confirm the cookie lifetime and data retention period configured in the Google Analytics property</Todo>
+          </p>
+          <p>
+            You can clear all of this at any time from your browser settings. To stop Google
+            Analytics from measuring your visits on this and other websites, you can install
+            Google&rsquo;s opt-out browser add-on:{' '}
+            <a
+              href="https://tools.google.com/dlpage/gaoptout"
+              className="font-semibold text-primary-dark underline"
+            >
+              tools.google.com/dlpage/gaoptout
+            </a>
+            .
+          </p>
         </Section>
 
         <Section id="retention" title="8. How long we keep information">

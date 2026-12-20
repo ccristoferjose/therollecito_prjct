@@ -16,6 +16,30 @@ This is a technical inventory, not legal advice. Items marked **[BUSINESS]** or 
 5. **There is no way to act on a customer's request** to access, export or delete their data.
 6. The `/privacy` draft has been written from these findings. It is **not published**; section F lists what it is waiting for.
 
+## Addendum, 2026-12-14: Google Analytics added
+
+This addendum supersedes the statements in this report that no analytics provider is present (Summary item 2, section B's last row, section C's consent assessment, and the "Opt out of sale or sharing" row in section H). The rest of the report is unchanged.
+
+**What was added.** The Next app loads Google Tag Manager, which forwards events to Google Analytics 4. It loads only when `NEXT_PUBLIC_GTM_ID` is set, which is intended for production only; local and preview builds send nothing. Code: `frontend-next/src/components/analytics/gtm.tsx`, `frontend-next/src/lib/analytics/track.ts`.
+
+**Decision (business owner, 2026-12-14).** Disclose only: no consent banner. The privacy page was updated in the same change and links Google's opt-out browser add-on.
+
+| Service | Receives | Why | Required? | Analytics or marketing? |
+|---|---|---|---|---|
+| **Google Tag Manager + Google Analytics 4** | Page path (order identifiers redacted), ordering steps (`pickup_order_start`, `pickup_time_select`, `view_item_list`, `pickup_unavailable`, `add_to_cart`), menu item id/name/category/price, location id, service period, device and browser details, IP address (used by Google for approximate location) | Measure how the ordering flow is used | No | **Analytics.** Advertising features (Google Signals, ad personalization) are to be switched off in the GA4 property |
+
+**Where it runs (revised 2026-12-15).** GTM is injected only into a browser document that started on an approved storefront page: `/`, `/order`, `/cart`, `/checkout`, `/profile`, `/locations/**`, `/privacy`, `/terms`, `/accessibility`. This is an allow-list (`frontend-next/src/lib/analytics/zones.ts`); any other route, including `/staff/**`, `/track/**` and `/order-confirmation/**`, is untracked. Navigation between the two groups is forced to a full page load in both directions (link clicks, programmatic navigation, and a guard on `history.pushState`/`replaceState`), so an excluded URL never exists in a document where GTM is running, including Stripe's `?payment_intent=…` return to `/track/<code>`. Excluded routes also send `Referrer-Policy: strict-origin`, so the next page's `document.referrer` is the bare site origin.
+
+**Not sent, by design.** Name, phone, email, order notes, delivery address, Firebase uid, Stripe identifiers, order ids and tracking codes. In the app's `spa_page_view` event, query strings are dropped except a numeric `location` and `utm_*` campaign labels, and an external referrer is reduced to its origin. No `user_id` is set.
+
+**Cookies added.** `_ga` and `_ga_<container>` (Google Analytics, first-party, up to 2 years, analytics).
+
+**Open items.**
+
+- **[LEGAL]** Confirm that GA4 with advertising features off is not a "sale" or "sharing" under CCPA/CPRA, and whether an opt-out link is required. Section H said to re-evaluate this when analytics was added.
+- **[LEGAL]** Confirm no consent banner is needed for the jurisdictions served. The decision above assumes US customers only.
+- **[CONFIG]** The GTM container should build `page_view` from the app's `spa_page_view` event and not send GA4's automatic page views. Since the 2026-12-15 revision an automatic page view can no longer contain an order identifier or Stripe parameter (those pages are outside the tracked document), but it would still send any unexpected query string on a storefront page. Google Signals and ad personalization must be off in the GA4 property. None of these dashboard settings can be verified from this repository; the privacy page marks them as to-confirm rather than stating them as fact.
+
 ## A. Data inventory
 
 ### A1. What customers provide

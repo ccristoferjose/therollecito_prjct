@@ -13,6 +13,14 @@ export const env = {
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
   /** Server-only origin for SSR fetches + the dev /api rewrite. */
   backendOrigin: process.env.BACKEND_ORIGIN ?? 'http://localhost:3001',
+  /**
+   * Google Tag Manager container id (GTM-XXXXXXX). Empty everywhere except
+   * production: with no id the loader renders nothing and track() is a no-op.
+   * Anything that is not a well-formed id is treated as unset.
+   */
+  gtmId: /^GTM-[A-Z0-9]+$/.test(process.env.NEXT_PUBLIC_GTM_ID ?? '')
+    ? (process.env.NEXT_PUBLIC_GTM_ID as string)
+    : '',
   firebase: {
     apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? '',
     authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? '',
