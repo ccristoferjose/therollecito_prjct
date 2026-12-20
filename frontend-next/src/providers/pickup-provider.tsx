@@ -25,6 +25,12 @@ interface PickupContextValue {
    * They stay in the cart — this list only drives how they are flagged.
    */
   unavailable: UnavailableItem[];
+  /**
+   * True once the saved pickup time has been read from storage. Until then
+   * `pickupTime === null` does not yet mean "nothing chosen", so pages that
+   * require a time must wait for it before prompting.
+   */
+  hydrated: boolean;
   /** True while a revalidation round trip is in flight. */
   validating: boolean;
   /**
@@ -49,6 +55,7 @@ export function PickupProvider({ children }: { children: React.ReactNode }) {
   const [pickupTime, setPickupTimeState] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<UnavailableItem[]>([]);
   const [validating, setValidating] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   // Hydrate after mount (SSR-safe). A stored pickup time that has already
   // passed is dropped rather than restored — offering yesterday's slot would
@@ -56,25 +63,30 @@ export function PickupProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (!saved) return;
-      if (fromLocalDateTime(saved).getTime() <= Date.now()) {
-        window.localStorage.removeItem(STORAGE_KEY);
-        return;
+      if (saved) {
+        if (fromLocalDateTime(saved).getTime() <= Date.now()) {
+          window.localStorage.removeItem(STORAGE_KEY);
+        } else {
+          setPickupTimeState(saved);
+        }
       }
-      setPickupTimeState(saved);
     } catch {
-      // corrupted / unavailable storage — fall back to "as soon as possible"
+      // corrupted / unavailable storage — the customer simply chooses a time
     }
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
+    // Not before hydration: this effect also runs on mount with the initial
+    // null, which would erase the saved time before it has been read back.
+    if (!hydrated) return;
     try {
       if (pickupTime) window.localStorage.setItem(STORAGE_KEY, pickupTime);
       else window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // storage full / unavailable
     }
-  }, [pickupTime]);
+  }, [pickupTime, hydrated]);
 
   const cartItemIds = useMemo(
     () => Array.from(new Set(items.map((entry) => entry.item.id))),
@@ -130,6 +142,7 @@ export function PickupProvider({ children }: { children: React.ReactNode }) {
       value={{
         pickupTime,
         unavailable,
+        hydrated,
         validating,
         setPickupTime,
         revalidate,

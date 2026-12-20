@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CreditCard, User, CheckCircle, MapPin, ShieldCheck, AlertTriangle, Tag, X, CalendarClock } from 'lucide-react';
@@ -15,6 +16,7 @@ import { useFetch } from '@/lib/hooks/use-fetch';
 import { formatCurrency, formatOrderNumber } from '@/lib/utils/format';
 import { api, ApiError } from '@/lib/api/client';
 import { addGuestOrder } from '@/lib/utils/guest-orders';
+import { navigateRespectingBoundary } from '@/lib/analytics/zones';
 import { validateCart } from '@/features/service-period/queries';
 import { usePickup } from '@/providers/pickup-provider';
 import PickupPicker from '@/features/service-period/pickup-picker';
@@ -206,7 +208,14 @@ function StripePaymentForm({
       } catch (confirmErr) {
         console.warn('[checkout] Confirmation needs another check:', confirmErr);
       }
-      router.replace(`/track/${trackingCode}?payment_intent=${encodeURIComponent(paymentIntent.id)}`);
+      // /track is outside the analytics document, so this is a full page load
+      // when a GTM container is configured. The tracking page confirms the
+      // payment from this URL either way.
+      navigateRespectingBoundary(
+        router,
+        `/track/${trackingCode}?payment_intent=${encodeURIComponent(paymentIntent.id)}`,
+        { replace: true },
+      );
     } else {
       setPayError('Payment was not completed. Please try again.');
       setProcessing(false);
@@ -455,10 +464,15 @@ export default function CheckoutPage() {
   function completeOrder(code?: string) {
     const finalCode = code || trackingCode;
     if (finalCode) addGuestOrder(finalCode);
-    setSubmitted(true);
-    delivery.reset();
-    clear();
-    if (finalCode) router.replace(`/track/${finalCode}`);
+    // flushSync: leaving for /track can be a full page load (it is outside the
+    // analytics document), and the emptied cart is written to storage by an
+    // effect. Commit it before the page unloads, or the cart would come back.
+    flushSync(() => {
+      setSubmitted(true);
+      delivery.reset();
+      clear();
+    });
+    if (finalCode) navigateRespectingBoundary(router, `/track/${finalCode}`, { replace: true });
   }
 
   /**

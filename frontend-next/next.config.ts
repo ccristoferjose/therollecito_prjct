@@ -29,6 +29,19 @@ const nextConfig: NextConfig = {
   // forwarded to the Express backend, so the typed api client can use '/api'
   // without hardcoding the backend URL. (socket.io connects directly via
   // NEXT_PUBLIC_SOCKET_URL — websockets aren't proxied through rewrites.)
+  // Pages outside the analytics boundary (lib/analytics/zones.ts) carry order
+  // identifiers in their URL. `strict-origin` reduces the Referer they send —
+  // and the document.referrer the NEXT page sees — to the bare site origin, so
+  // a tracking code or Stripe return parameter can never arrive on a measured
+  // page as its referrer. Applies whether or not a GTM container is configured.
+  async headers() {
+    const referrer = [{ key: 'Referrer-Policy', value: 'strict-origin' }];
+    return [
+      { source: '/track/:path*', headers: referrer },
+      { source: '/order-confirmation/:path*', headers: referrer },
+      { source: '/staff/:path*', headers: referrer },
+    ];
+  },
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${BACKEND_ORIGIN}/api/:path*` },

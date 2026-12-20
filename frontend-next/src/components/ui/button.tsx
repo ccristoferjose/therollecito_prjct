@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import { cn } from '@/lib/utils/cn';
 
 const variants = {
@@ -47,6 +47,8 @@ export function buttonVariants({
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
+  /** Forwarded to the <button> (React 19 passes ref as a normal prop). */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export default function Button({
