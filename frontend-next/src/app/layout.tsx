@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Nunito } from 'next/font/google';
 import { env } from '@/lib/config/env';
+import GoogleTagManager from '@/components/analytics/gtm';
 import './globals.css';
 
 const nunito = Nunito({
@@ -27,7 +28,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={nunito.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* No-op unless NEXT_PUBLIC_GTM_ID is set (production only). */}
+        <GoogleTagManager />
+      </body>
     </html>
   );
 }

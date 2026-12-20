@@ -3,14 +3,15 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ShoppingBag, Plus, MapPin, RefreshCw, Clock } from 'lucide-react';
+import { ShoppingBag, Plus, MapPin, RefreshCw, Clock, AlertTriangle } from 'lucide-react';
 import { useLang } from '@/providers/lang-provider';
 import { useAnnounce } from '@/providers/announcer-provider';
 import { fmt } from '@/lib/i18n';
 import { useFetch } from '@/lib/hooks/use-fetch';
 import { useCart } from '@/providers/cart-provider';
 import { usePickup } from '@/providers/pickup-provider';
-import PickupPicker from '@/features/service-period/pickup-picker';
+import PickupPicker, { type PickupPickerHandle } from '@/features/service-period/pickup-picker';
+import { pickupTimeSource, track } from '@/lib/analytics/track';
 import type { PickupMenuData } from '@/features/service-period/types';
 import { formatCurrency } from '@/lib/utils/format';
 import Card from '@/components/ui/card';
@@ -31,7 +32,8 @@ export default function OrderClient() {
 
   const { data: locations } = useFetch<Location[]>('/locations');
   const { addItem, itemCount, total, setLocation, locationId: cartLocationId } = useCart();
-  const { pickupTime } = usePickup();
+  const { pickupTime, hydrated: pickupHydrated, unavailable, revalidate } = usePickup();
+  const pickerRef = useRef<PickupPickerHandle>(null);
   const announce = useAnnounce();
 
   const [pendingLocationId, setPendingLocationId] = useState<number | null>(null);
@@ -47,6 +49,9 @@ export default function OrderClient() {
   // While a chip-initiated smooth scroll is running, the scroll spy must not
   // fight it by highlighting every category it passes.
   const jumpingUntil = useRef(0);
+  // One add per opening of the item dialog: a second activation before the
+  // dialog has closed must not add (or report) the item twice.
+  const addLocked = useRef(false);
 
   const effectiveLocationId = urlLocationId ? Number(urlLocationId) : cartLocationId;
 
@@ -73,15 +78,71 @@ export default function OrderClient() {
   }, []);
 
   // The SELECTED PICKUP TIME — not the current clock — decides which service
-  // period applies and therefore which menu loads. Omitting it resolves against
-  // "as soon as possible". A closed time returns 400 with a displayable message.
-  const { data: menuData, loading, error: menuError, settled: menuSettled } = useFetch<PickupMenuData>(
-    effectiveLocationId
-      ? `/menu/location/${effectiveLocationId}/pickup${
-          pickupTime ? `?pickupTime=${encodeURIComponent(pickupTime)}` : ''
-        }`
+  // period applies and therefore which menu loads, so a time is REQUIRED: no
+  // menu is requested until the customer has one. (Asking without a time
+  // resolves against "now", which no period with a prep time can satisfy — it
+  // used to greet every first-time visitor with "No menu at that pickup time".)
+  // A closed time returns 400 with a displayable message.
+  const {
+    data: menuData,
+    loading,
+    error: menuError,
+    errorStatus: menuErrorStatus,
+    refetch: refetchMenu,
+  } = useFetch<PickupMenuData>(
+    effectiveLocationId && pickupTime
+      ? `/menu/location/${effectiveLocationId}/pickup?pickupTime=${encodeURIComponent(pickupTime)}`
       : null,
   );
+
+  // --- Analytics (no-ops unless a GTM container is configured) --------------
+
+  // Entry into pickup ordering: once per load of this page, after the saved
+  // pickup time has been read so `time_source` is accurate.
+  const startTracked = useRef(false);
+  useEffect(() => {
+    if (!pickupHydrated || startTracked.current) return;
+    startTracked.current = true;
+    track('pickup_order_start', {
+      location_id: effectiveLocationId ?? 'none',
+      time_source: pickupTime ? 'saved' : 'none',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickupHydrated]);
+
+  // Menu displayed: once per menu actually loaded with something to order.
+  const listTracked = useRef<PickupMenuData | null>(null);
+  useEffect(() => {
+    if (!menuData || menuError || listTracked.current === menuData) return;
+    const count = menuData.items?.length ?? 0;
+    if (count === 0) return;
+    listTracked.current = menuData;
+    track('view_item_list', {
+      item_list_id: menuData.period ? String(menuData.period.id) : 'none',
+      item_list_name: menuData.period?.menu_name ?? 'none',
+      location_id: effectiveLocationId,
+      item_count: count,
+      time_source: pickupTimeSource(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuData, menuError]);
+
+  // The chosen/saved time has no menu (closed, or it has passed).
+  useEffect(() => {
+    if (!menuError || menuErrorStatus !== 400) return;
+    track('pickup_unavailable', { stage: 'menu_closed', location_id: effectiveLocationId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuError, menuErrorStatus, pickupTime]);
+
+  // Cart items are re-checked whenever the time changes (PickupProvider) and
+  // on the cart page. After a reload nothing has checked yet, so do it once
+  // here — otherwise the warning below would silently vanish.
+  const revalidatedOnce = useRef(false);
+  useEffect(() => {
+    if (!pickupHydrated || revalidatedOnce.current || itemCount === 0 || !pickupTime) return;
+    revalidatedOnce.current = true;
+    void revalidate();
+  }, [pickupHydrated, itemCount, pickupTime, revalidate]);
 
   // Keep the selected category valid for the menu currently loaded.
   //
@@ -206,21 +267,32 @@ export default function OrderClient() {
     );
   }
 
-  // Full-page spinner only for the FIRST load. A refetch (new pickup time)
-  // used to take this path too, which unmounted the pickup picker while its
-  // dialog was closing — keyboard focus had nowhere to return to and fell back
-  // to the top of the page (WCAG 2.4.3). Now only the menu area is swapped.
-  if (loading && !menuSettled) {
+  // Full-page spinner only until the saved pickup time has been read: before
+  // that we cannot tell "returning customer" from "needs to choose a time",
+  // and guessing flashes the wrong screen.
+  //
+  // Menu loads — the first one included — only swap the menu area. A full-page
+  // spinner there unmounts the pickup picker while its dialog is closing, so
+  // keyboard focus has nowhere to return to and falls back to the top of the
+  // page (WCAG 2.4.3).
+  const needsTime = pickupHydrated && !pickupTime;
+  if (!pickupHydrated) {
     return (
       <div className="flex justify-center py-20">
-        <Spinner size="lg" label="Loading menu…" />
+        <Spinner size="lg" label={t.pickup.loadingMenu} />
       </div>
     );
   }
-  const refreshing = loading;
+  const refreshing = !needsTime && loading;
+  // Without a time, or after a failed request, a previously loaded menu is
+  // stale — it belongs to another pickup time and must not be shown.
+  const showMenu = !needsTime && !refreshing && !menuError;
+  // 400 = the server resolved no service period for that time (closed or
+  // passed). Anything else is a failure to load, which a retry can fix.
+  const timeClosed = !!menuError && menuErrorStatus === 400;
 
-  const categories = menuData?.categories || [];
-  const items = menuData?.items || [];
+  const categories = (showMenu && menuData?.categories) || [];
+  const items = (showMenu && menuData?.items) || [];
   const options = menuData?.options || [];
   const optionValues = menuData?.optionValues || [];
 
@@ -232,8 +304,32 @@ export default function OrderClient() {
   const getOptionValues = (optionId: number) => optionValues.filter((v) => v.item_option_id === optionId);
 
   function handleAddToCart() {
-    if (!selectedItem) return;
+    if (!selectedItem || addLocked.current) return;
+    addLocked.current = true;
     addItem(selectedItem, selectedOptions, 1);
+    // Reported here and nowhere else: exactly one event per item actually
+    // added. Closing the dialog any other way never reaches this line.
+    const unitPrice =
+      selectedItem.price + selectedOptions.reduce((s, o) => s + (o.price_modifier || 0), 0);
+    track('add_to_cart', {
+      location_id: effectiveLocationId,
+      service_period: menuData?.period?.name ?? 'none',
+      ecommerce: {
+        currency: 'USD',
+        value: unitPrice,
+        items: [
+          {
+            item_id: String(selectedItem.id),
+            item_name: selectedItem.name,
+            item_category:
+              categories.find((c) => c.id === selectedItem.category_id)?.name ?? 'none',
+            item_variant: selectedOptions.map((o) => o.name).join(', ') || undefined,
+            price: unitPrice,
+            quantity: 1,
+          },
+        ],
+      },
+    });
     // The dialog closes and focus returns to the card, so nothing on screen
     // near focus says it worked; the header badge changes out of view.
     const n = itemCount + 1;
@@ -297,24 +393,111 @@ export default function OrderClient() {
       {effectiveLocationId && (
         <div className="mb-6">
           <PickupPicker
+            ref={pickerRef}
             locationId={effectiveLocationId}
-            menuName={menuData?.period?.menu_name}
+            menuName={showMenu ? menuData?.period?.menu_name : undefined}
+            requireSelection
+            // This page renders its own warning below: it has actions and
+            // survives navigation, which the picker's one-off notice does not.
+            showConflictWarning={false}
           />
         </div>
       )}
 
-      {refreshing && (
-        <div className="flex justify-center py-20">
-          <Spinner size="lg" label="Loading menu…" />
+      {/* Cart items that are not served at the current pickup time. Driven by
+          the provider, so it is still here after a trip to the cart and back. */}
+      {unavailable.length > 0 && (
+        <div
+          role="alert"
+          className="mb-6 flex items-start gap-2 rounded-lg border border-warning bg-warning/10 px-4 py-3 text-sm"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{t.pickup.conflictTitle}</p>
+            <p className="break-words text-text-secondary">
+              {unavailable.map((u) => u.item_name).join(', ')}
+            </p>
+            <p className="mt-1 text-text-secondary">{t.pickup.conflictHint}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                href="/cart"
+                className={buttonVariants({ variant: 'primary', size: 'sm', className: 'min-h-11 px-4' })}
+              >
+                {t.pickup.reviewCart}
+              </Link>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11 px-4"
+                aria-haspopup="dialog"
+                onClick={() => pickerRef.current?.open()}
+              >
+                {t.pickup.changeTime}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Nothing bookable at the chosen time — show why instead of an empty menu. */}
-      {!refreshing && menuError && (
+      {/* No time yet: the one thing to do next, stated once, with one button. */}
+      {needsTime && (
         <EmptyState
           icon={Clock}
-          title="No menu at that pickup time"
-          description={menuError}
+          title={t.pickup.needTimeTitle}
+          description={t.pickup.needTimeDesc}
+          action={
+            <Button
+              type="button"
+              variant="accent"
+              size="lg"
+              aria-haspopup="dialog"
+              onClick={() => pickerRef.current?.open()}
+            >
+              {t.pickup.needTimeTitle}
+            </Button>
+          }
+        />
+      )}
+
+      {refreshing && (
+        <div className="flex justify-center py-20">
+          <Spinner size="lg" label={t.pickup.loadingMenu} />
+        </div>
+      )}
+
+      {/* The chosen time has no menu (closed, or it has passed): say so and
+          hand over the way out, rather than a bare error. */}
+      {!needsTime && !refreshing && timeClosed && (
+        <EmptyState
+          icon={Clock}
+          title={t.pickup.closedTitle}
+          description={t.pickup.closedDesc}
+          action={
+            <Button
+              type="button"
+              variant="accent"
+              size="lg"
+              aria-haspopup="dialog"
+              onClick={() => pickerRef.current?.open()}
+            >
+              {t.pickup.chooseAnother}
+            </Button>
+          }
+        />
+      )}
+
+      {/* The menu request itself failed — a different problem with a different fix. */}
+      {!needsTime && !refreshing && menuError && !timeClosed && (
+        <EmptyState
+          icon={Clock}
+          title={t.pickup.menuErrorTitle}
+          description={t.pickup.loadErrorHint}
+          action={
+            <Button type="button" variant="accent" size="lg" onClick={() => void refetchMenu()}>
+              {t.pickup.tryAgain}
+            </Button>
+          }
         />
       )}
 
@@ -350,8 +533,8 @@ export default function OrderClient() {
         </nav>
       )}
 
-      {refreshing ? null : sections.length === 0 ? (
-        !menuError && <EmptyState title={t.menu.noItems} description={t.menu.noItemsDesc} />
+      {!showMenu ? null : sections.length === 0 ? (
+        <EmptyState title={t.menu.noItems} description={t.menu.noItemsDesc} />
       ) : (
         <div className="space-y-10">
           {sections.map(({ cat, items: catItems }) => (
@@ -405,6 +588,7 @@ export default function OrderClient() {
                         aria-label={fmt(t.a11y.addItem, { name: item.name })}
                         aria-haspopup="dialog"
                         onClick={() => {
+                          addLocked.current = false;
                           setSelectedItem(item);
                           setSelectedOptions([]);
                         }}

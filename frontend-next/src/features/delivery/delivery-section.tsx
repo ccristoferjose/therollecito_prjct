@@ -124,7 +124,7 @@ function AddressForm({ delivery }: { delivery: DeliveryCheckout }) {
         value={address.streetAddress}
         onChange={(e) => updateAddress('streetAddress', e.target.value)}
         error={addressErrors.streetAddress}
-        placeholder="1920 E El Segundo Blvd"
+        placeholder="123 S Main St"
         required
       />
       <Input
@@ -133,7 +133,7 @@ function AddressForm({ delivery }: { delivery: DeliveryCheckout }) {
         value={address.apartment}
         onChange={(e) => updateAddress('apartment', e.target.value)}
         error={addressErrors.apartment}
-        placeholder="Apt 4B"
+        placeholder="Apt 131"
       />
       <div className="grid gap-4 sm:grid-cols-[1fr_7rem_8rem]">
         <Input
@@ -142,6 +142,7 @@ function AddressForm({ delivery }: { delivery: DeliveryCheckout }) {
           value={address.city}
           onChange={(e) => updateAddress('city', e.target.value)}
           error={addressErrors.city}
+          placeholder="Los Angeles"
           required
         />
         <div className="space-y-1">

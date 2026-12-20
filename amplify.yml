@@ -16,6 +16,7 @@
 #   BACKEND_ORIGIN                        https://api.therollecito.com
 #   NEXT_PUBLIC_SOCKET_URL                https://api.therollecito.com
 #   NEXT_PUBLIC_SITE_URL                  https://app.therollecito.com
+#   NEXT_PUBLIC_GTM_ID                    GTM-XXXXXXX (production branch only; unset = no analytics)
 #   NEXT_PUBLIC_FIREBASE_API_KEY          (from frontend-next/.env.local)
 #   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
 #   NEXT_PUBLIC_FIREBASE_PROJECT_ID

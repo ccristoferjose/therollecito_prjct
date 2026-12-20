@@ -180,3 +180,10 @@ CREATE TABLE IF NOT EXISTS delivery (
     'PICKUP_COMPLETE', 'DROPOFF', 'DELIVERED', 'CANCELED', 'RETURNED'
   ))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+sudo docker exec -i $DB mysql -uroot -padmin123 restaurant_ordering < backend/database/stored_procedures.sql
+
+sudo docker exec -i therollecito_prjct-db-1 mysql -uroot -padmin123 restaurant_ordering < backend/database/stored_procedures.sql
+
+docker exec -i therollecito_prjct-db-1 mysql -u root -padmin123 restaurant_ordering   < backend/database/migrations/009_delivery_courier.sql
